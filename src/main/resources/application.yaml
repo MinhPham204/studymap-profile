@@ -1,0 +1,72 @@
+server:
+  port: 8082
+  servlet:
+    context-path: /profile
+    session:
+      cookie:
+        same-site: none
+        secure: true
+        http-only: true
+        path: /
+
+# gRPC Server Configuration
+grpc:
+  server:
+    port: 9082
+    security:
+      enabled: false  # Plaintext for dev environment
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /api-docs
+spring:
+  application:
+    name: profile-service
+  profiles:
+    active: @spring.profiles.active@
+  jpa:
+    open-in-view: false
+  data:
+    redis:
+      repositories:
+        enabled: false
+  boot:
+    admin:
+      client:
+        url: ${SPRING_BOOT_ADMIN_URL:http://localhost:8095}
+        instance:
+          service-url: ${PROFILE_SERVICE_URL:http://localhost:8082/profile}
+          name: profile-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,loggers
+  endpoint:
+    health:
+      show-details: always
+app:
+  cookie:
+    accessToken: access_token
+    maxAgeAccessToken: 600 #10min
+    secure: true
+    sameSite: None
+    httpOnly: true
+    path: /
+    refreshToken: refresh_token
+    maxAgeRefreshToken: 604800 # 7days
+
+payment:
+  service:
+    url: ${PAYMENT_SERVICE_URL:http://localhost:8087/payment}
+
+open:
+  api:
+    title: Profile Service
+    version: 1.0.0
+    description: Profile service API
+    serverUrl: ${GATEWAY_URL:http://localhost:8090}/profile
+    serverName: API Gateway

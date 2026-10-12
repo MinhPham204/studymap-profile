@@ -1,0 +1,522 @@
+{
+    "info": {
+        "_postman_id": "profile-service-api-collection",
+        "name": "Profile Service API",
+        "description": "Complete API collection for Profile Service with all endpoints including authentication, user management, and file uploads. Updated with 100MB file upload limit.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        "_exporter_id": "profile-service"
+    },
+    "item": [
+        {
+            "name": "Authentication",
+            "item": [
+                {
+                    "name": "Login",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "// Auto-extract access token from response",
+                                    "if (pm.response.code === 200) {",
+                                    "    var jsonData = pm.response.json();",
+                                    "    if (jsonData.result && jsonData.result.accessToken) {",
+                                    "        pm.environment.set(\"accessToken\", jsonData.result.accessToken);",
+                                    "        console.log(\"✅ Access token saved to environment\");",
+                                    "    }",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"username\": \"john.doe\",\n  \"password\": \"SecurePass123!\"\n}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/authentication/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "authentication",
+                                "login"
+                            ]
+                        },
+                        "description": "Login with username and password. Returns access token and sets it in cookie. Token is automatically saved to environment variable for use in authenticated requests."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Logout",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "// Clear access token on successful logout",
+                                    "if (pm.response.code === 200) {",
+                                    "    pm.environment.unset(\"accessToken\");",
+                                    "    console.log(\"✅ Access token cleared from environment\");",
+                                    "}"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{accessToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/authentication/logout",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "authentication",
+                                "logout"
+                            ]
+                        },
+                        "description": "Logout current user. Invalidates the access token and clears cookies. Requires authentication."
+                    },
+                    "response": []
+                }
+            ],
+            "description": "Authentication endpoints for login and logout operations. Login automatically saves the access token to environment variable."
+        },
+        {
+            "name": "User Management",
+            "item": [
+                {
+                    "name": "Register User",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"username\": \"john.doe\",\n  \"password\": \"SecurePass123!\",\n  \"email\": \"john.doe@example.com\",\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"gender\": \"MALE\",\n  \"role\": \"STUDENT\"\n}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/users/register",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users",
+                                "register"
+                            ]
+                        },
+                        "description": "Register a new user account. No authentication required."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Get My Profile",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{accessToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/users/my-profile",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users",
+                                "my-profile"
+                            ]
+                        },
+                        "description": "Get current authenticated user's profile. Requires authentication with TEACHER, STUDENT, or ADMIN role."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Update Profile",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{accessToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"firstName\": \"John Updated\",\n  \"lastName\": \"Doe Updated\",\n  \"gender\": \"MALE\"\n}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/users",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users"
+                            ]
+                        },
+                        "description": "Update current user's profile information. Requires authentication."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Remove User",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/users/remove/:id",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users",
+                                "remove",
+                                ":id"
+                            ],
+                            "variable": [
+                                {
+                                    "key": "id",
+                                    "value": "user-id-here",
+                                    "description": "User ID to remove"
+                                }
+                            ]
+                        },
+                        "description": "Soft delete/deactivate a user account. Sets user status to REMOVED."
+                    },
+                    "response": []
+                }
+            ],
+            "description": "User registration, profile management, and account operations"
+        },
+        {
+            "name": "Password Management",
+            "item": [
+                {
+                    "name": "Change Password",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{accessToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"oldPassword\": \"OldPassword123!\",\n  \"newPassword\": \"NewPassword123!\"\n}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/users/change-password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users",
+                                "change-password"
+                            ]
+                        },
+                        "description": "Change password for authenticated user. Requires old password verification."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Forgot Password",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"email\": \"john.doe@example.com\"\n}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/users/forgot-password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users",
+                                "forgot-password"
+                            ]
+                        },
+                        "description": "Request password reset via email. No authentication required."
+                    },
+                    "response": []
+                }
+            ],
+            "description": "Password change and reset operations"
+        },
+        {
+            "name": "File Upload",
+            "item": [
+                {
+                    "name": "Update Avatar",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{accessToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "file",
+                                    "type": "file",
+                                    "src": [],
+                                    "description": "Avatar image file (max 100MB)"
+                                }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/users/update-avatar",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users",
+                                "update-avatar"
+                            ]
+                        },
+                        "description": "Upload user avatar image. Maximum file size: 100MB. Accepts multipart/form-data."
+                    },
+                    "response": []
+                }
+            ],
+            "description": "File upload operations (avatars, documents, etc.)"
+        },
+        {
+            "name": "User Search & Lookup",
+            "item": [
+                {
+                    "name": "Search Users by Email",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/users?page=0&size=10&email=john",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users"
+                            ],
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "0",
+                                    "description": "Page number (0-indexed)"
+                                },
+                                {
+                                    "key": "size",
+                                    "value": "10",
+                                    "description": "Page size"
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "john",
+                                    "description": "Email search term (partial match)"
+                                }
+                            ]
+                        },
+                        "description": "Search users by email with pagination. Returns paginated results with user email and basic info."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Get User by UserId",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/users?userId=user-id-here",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users"
+                            ],
+                            "query": [
+                                {
+                                    "key": "userId",
+                                    "value": "user-id-here",
+                                    "description": "Specific user ID to lookup"
+                                }
+                            ]
+                        },
+                        "description": "Get specific user by userId. Returns single user if found."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Get Users Bulk",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"userIds\": [\n    \"user-id-1\",\n    \"user-id-2\",\n    \"user-id-3\"\n  ]\n}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/users/bulk",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "users",
+                                "bulk"
+                            ]
+                        },
+                        "description": "Retrieve multiple users by their IDs in a single request. Useful for batch operations."
+                    },
+                    "response": []
+                }
+            ],
+            "description": "User search, lookup, and bulk retrieval operations"
+        },
+        {
+            "name": "Health Check",
+            "item": [
+                {
+                    "name": "Swagger UI",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/swagger-ui.html",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "swagger-ui.html"
+                            ]
+                        },
+                        "description": "Access Swagger UI for API documentation and testing"
+                    },
+                    "response": []
+                },
+                {
+                    "name": "API Docs (JSON)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/api-docs",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "api-docs"
+                            ]
+                        },
+                        "description": "Get OpenAPI specification in JSON format"
+                    },
+                    "response": []
+                }
+            ],
+            "description": "API documentation and health check endpoints"
+        }
+    ],
+    "event": [
+        {
+            "listen": "prerequest",
+            "script": {
+                "type": "text/javascript",
+                "exec": [
+                    ""
+                ]
+            }
+        },
+        {
+            "listen": "test",
+            "script": {
+                "type": "text/javascript",
+                "exec": [
+                    ""
+                ]
+            }
+        }
+    ],
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:8082/profile",
+            "type": "string",
+            "description": "Base URL for Profile Service (default: localhost:8082 with /profile context path)"
+        },
+        {
+            "key": "accessToken",
+            "value": "",
+            "type": "string",
+            "description": "JWT access token for authenticated requests. Automatically set after login."
+        }
+    ]
+}

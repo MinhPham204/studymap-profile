@@ -1,0 +1,76 @@
+idp:
+  url: ${KEYCLOAK_IDP_URL}
+  realm: ${KEYCLOAK_REALM}
+  grant-type: client_credentials
+  client-id: ${KEYCLOAK_CLIENT_ID}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET}
+  exchange-token:
+    client:
+      grant-type: client_credentials
+    user:
+      grant-type: password
+      refresh-token: refresh_token
+    scope: openid
+spring:
+  datasource:
+    url: ${POSTGRES_DATASOURCE_URL}
+    driver-class-name: org.postgresql.Driver
+    username: ${POSTGRES_USERNAME}
+    password: ${POSTGRES_PASSWORD}
+    # HikariCP connection pool configuration for optimal performance
+    hikari:
+      minimum-idle: 5                    # Minimum number of idle connections in the pool
+      maximum-pool-size: 20              # Maximum number of connections in the pool
+      connection-timeout: 30000          # 30 seconds - fail fast if pool is exhausted
+      idle-timeout: 600000               # 10 minutes - release idle connections
+      max-lifetime: 1800000              # 30 minutes - prevent stale connections
+      leak-detection-threshold: 60000    # 60 seconds - detect connection leaks
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 5000ms
+      database: 0
+  cache:
+    type: redis
+    redis:
+      time-to-live: 600000
+      cache-null-values: false
+  jpa:
+    hibernate:
+      ddl-auto: update    # Create/update the schema for development
+    show-sql: false         # Disable SQL logging in dev to reduce I/O overhead
+  servlet:
+    multipart:
+      max-file-size: 100MB      # Increased to 100MB for larger legitimate files
+      max-request-size: 100MB   # Prevents extreme abuse while allowing flexibility
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${EMAIL}
+    password: ${EMAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+open:
+  api:
+    title: Profile service
+    version: 1.0.0
+    description: This is api docs for roadmap service
+    serverUrl: ${GATEWAY_URL:http://localhost:8090}/profile
+    serverName: roadmap service
+file-service:
+  url: ${FILE_SERVICE_URL}
+payment:
+  service:
+    url: ${PAYMENT_SERVICE_URL:http://localhost:8087/payment}
+logging:
+  level:
+    root: INFO
+    com.techmap.profileservice: INFO
+    org.hibernate.SQL: OFF               # Ensure no SQL logging
+    org.springframework.cache: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: OFF

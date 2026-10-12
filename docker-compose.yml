@@ -1,0 +1,31 @@
+services:
+  profile-db:
+    extends:
+      file: docker-compose.db.yml
+      service: profile-db
+    networks:
+      - memap-shared-network
+
+  profile-service:
+    build: . # build image từ Dockerfile hiện tại
+    container_name: profile-service
+    ports:
+      - "8084:8082" # map cổng host:container (HTTP/REST API)
+      - "9082:9082" # map cổng gRPC server
+    env_file:
+      - .env # load toàn bộ biến môi trường từ file .env
+    environment:
+      POSTGRES_DATASOURCE_URL: jdbc:postgresql://profile-db:5432/profile_service
+    depends_on:
+      profile-db:
+        condition: service_healthy
+    restart: unless-stopped # tự động khởi động lại nếu container dừng
+    networks:
+      - memap-shared-network
+
+volumes:
+  profile-postgres-data:
+
+networks:
+  memap-shared-network:
+    external: true
