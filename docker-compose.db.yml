@@ -1,8 +1,9 @@
 services:
   profile-db:
-    image: postgres:17
+    image: pgvector/pgvector:pg17
+    container_name: memap-postgres
     environment:
-      POSTGRES_DB: profile_service
+      POSTGRES_DB: profile-db
       POSTGRES_USER: ${POSTGRES_USERNAME:-profile_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in profile-service/.env}
     ports:

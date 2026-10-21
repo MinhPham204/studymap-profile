@@ -1,6 +1,6 @@
 idp:
-  url: ${KEYCLOAK_IDP_URL}
-  realm: ${KEYCLOAK_REALM}
+  url: ${KEYCLOAK_IDP_URL:http://localhost:8080}
+  realm: ${KEYCLOAK_REALM:tech_map}
   grant-type: client_credentials
   client-id: ${KEYCLOAK_CLIENT_ID}
   client-secret: ${KEYCLOAK_CLIENT_SECRET}
@@ -13,10 +13,7 @@ idp:
     scope: openid
 spring:
   datasource:
-    url: ${POSTGRES_DATASOURCE_URL}
-    driver-class-name: org.postgresql.Driver
-    username: ${POSTGRES_USERNAME}
-    password: ${POSTGRES_PASSWORD}
+    # Connection URL and credentials are inherited from application.yaml.
     # HikariCP connection pool configuration for optimal performance
     hikari:
       minimum-idle: 5                    # Minimum number of idle connections in the pool

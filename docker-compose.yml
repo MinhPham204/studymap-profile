@@ -15,7 +15,9 @@ services:
     env_file:
       - .env # load toàn bộ biến môi trường từ file .env
     environment:
-      POSTGRES_DATASOURCE_URL: jdbc:postgresql://profile-db:5432/profile_service
+      POSTGRES_DATASOURCE_URL: jdbc:postgresql://memap-postgres:5432/profile-db
+      KEYCLOAK_IDP_URL: http://keycloak:8080
+      KEYCLOAK_REALM: tech_map
     depends_on:
       profile-db:
         condition: service_healthy
@@ -28,4 +30,5 @@ volumes:
 
 networks:
   memap-shared-network:
+    name: studymap_memap-network
     external: true
