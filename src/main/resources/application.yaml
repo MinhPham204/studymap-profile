@@ -39,6 +39,11 @@ spring:
     redis:
       repositories:
         enabled: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:admin}
+    password: ${RABBITMQ_PASSWORD:admin}
   boot:
     admin:
       client:
@@ -67,6 +72,10 @@ app:
     maxAgeRefreshToken: 604800 # 7days
 
 payment:
+  billing-url: ${PAYMENT_BILLING_URL:https://memap.id.vn/billing}
+  email-retry-interval-ms: ${PAYMENT_EMAIL_RETRY_INTERVAL_MS:60000}
+  events:
+    queue: ${PROFILE_PAYMENT_EVENTS_QUEUE:profile-payment-events}
   service:
     url: ${PAYMENT_SERVICE_URL:http://localhost:8087/payment}
 
