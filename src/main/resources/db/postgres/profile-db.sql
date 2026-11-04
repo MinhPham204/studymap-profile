@@ -62,6 +62,20 @@ CREATE TABLE public.invitation (
     CONSTRAINT invitation_status_check CHECK (status BETWEEN 0 AND 3)
 );
 
+CREATE TABLE public.subscription_email_deliveries (
+    event_id        VARCHAR(255) NOT NULL,
+    user_id         VARCHAR(255) NOT NULL,
+    period_end      VARCHAR(80),
+    status          VARCHAR(20) NOT NULL,
+    attempt_count   INTEGER NOT NULL DEFAULT 0,
+    claimed_at      TIMESTAMP(6) WITH TIME ZONE,
+    next_attempt_at TIMESTAMP(6) WITH TIME ZONE,
+    sent_at         TIMESTAMP(6) WITH TIME ZONE,
+    last_error      VARCHAR(120),
+    version         BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT subscription_email_deliveries_pkey PRIMARY KEY (event_id)
+);
+
 -- Indexes khai bao trong @Table(indexes=...) cua hai entity.
 -- Index email/user_id trung voi cot unique van duoc giu de khop source.
 CREATE INDEX idx_user_userid ON public.users (user_id);
@@ -69,6 +83,8 @@ CREATE INDEX idx_user_email ON public.users (email);
 CREATE INDEX idx_user_status ON public.users (status);
 CREATE INDEX idx_user_email_status ON public.users (email, status);
 CREATE INDEX idx_email ON public.invitation (email);
+CREATE INDEX idx_subscription_email_delivery_retry
+    ON public.subscription_email_deliveries (status, next_attempt_at);
 
 COMMENT ON TABLE public.users IS 'Profile nguoi dung; tai khoan va mat khau do Keycloak quan ly.';
 COMMENT ON COLUMN public.users.user_id IS 'Keycloak user ID; unique; khong phai users.id.';
@@ -79,5 +95,6 @@ COMMENT ON TABLE public.invitation IS 'Loi moi nguoi dung; token_hash luu hash c
 COMMENT ON COLUMN public.invitation.role IS 'ERole ordinal: 0=STUDENT, 1=TEACHER, 2=ADMIN.';
 COMMENT ON COLUMN public.invitation.status IS 'EInvitationStatus ordinal: 0=PENDING, 1=ACCEPTED, 2=REVOKED, 3=EXPIRED.';
 COMMENT ON COLUMN public.invitation.invited_user_id IS 'Keycloak user ID cua nguoi duoc moi; khong co FK trong entity.';
+COMMENT ON TABLE public.subscription_email_deliveries IS 'Idempotency va retry email het han PRO theo eventId payment outbox.';
 
 COMMIT;

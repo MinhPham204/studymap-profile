@@ -23,6 +23,11 @@ public class EmailService implements IEmailService {
     @Async
     @Override
     public void sendHtmlEmail(String to, String subject, String htmlContent) {
+        sendHtmlEmailNow(to, subject, htmlContent);
+    }
+
+    @Override
+    public void sendHtmlEmailNow(String to, String subject, String htmlContent) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper =
