@@ -27,6 +27,7 @@ import com.techmap.profileservice.repository.InvitationRepository;
 import com.techmap.profileservice.repository.UserRepository;
 import com.techmap.profileservice.repository.identity.IdentityClient;
 import com.techmap.profileservice.service.identity.TokenExchangeService;
+import com.techmap.profileservice.service.user.AdminAuditEventProjector;
 import com.techmap.profileservice.utils.InvitationTokenUtils;
 import feign.FeignException;
 import lombok.AccessLevel;
@@ -44,6 +45,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.List;
 import java.util.Objects;
 
@@ -60,6 +65,7 @@ public class InvitationService implements IInvitationService {
   UserRepository userRepository;
   IEmailService emailService;
   UserMapper userMapper;
+  AdminAuditEventProjector auditEventProjector;
 
   @Value("${idp.client-id}")
   @NonFinal
@@ -158,6 +164,7 @@ public class InvitationService implements IInvitationService {
             "🎉 You're invited to Roadmap App",
             contentEmail
     );
+    projectInvitation(savedInvitation, createdBy, "INVITATION_CREATE", null);
 
 //    InvitationEventMessage invitationEvent = InvitationEventMessage.builder()
 //        .email(savedInvitation.getEmail())
@@ -276,6 +283,7 @@ public class InvitationService implements IInvitationService {
     invitation.setRevokedAt(LocalDateTime.now());
     invitation.setRevokedBy(revokedBy);
     invitationRepository.save(invitation);
+    projectInvitation(invitation, revokedBy, "INVITATION_REVOKE", EInvitationStatus.PENDING.name());
   }
 
   @Override
@@ -362,6 +370,7 @@ public class InvitationService implements IInvitationService {
 
       // update object
       Invitation updatedInvitation = invitationRepository.save(invitation);
+      projectInvitation(updatedInvitation, resendBy, "INVITATION_RESEND", EInvitationStatus.EXPIRED.name());
 
       return invitationMapper.toInvitationResponse(updatedInvitation);
   }
@@ -370,7 +379,12 @@ public class InvitationService implements IInvitationService {
   @Transactional(readOnly = true)
   public PageResponse<InvitationResponse> listInvitations(EInvitationStatus status, String email, int page, int size) {
     PageRequest pageRequest = PageRequest.of(page, size);
-    Page<Invitation> resultPage = invitationRepository.findAllWithFilters(status, emptyToNull(email), pageRequest);
+    String normalizedEmail = emptyToNull(email);
+    Page<Invitation> resultPage = status == EInvitationStatus.EXPIRED
+        ? invitationRepository.findAllExpiredForAdmin(normalizedEmail, LocalDateTime.now(), pageRequest)
+        : status == EInvitationStatus.PENDING
+            ? invitationRepository.findAllPendingForAdmin(normalizedEmail, LocalDateTime.now(), pageRequest)
+            : invitationRepository.findAllWithFilters(status, normalizedEmail, pageRequest);
 
     List<InvitationResponse> data = resultPage.getContent()
         .stream()
@@ -384,6 +398,19 @@ public class InvitationService implements IInvitationService {
         .totalElements(resultPage.getTotalElements())
         .data(data)
         .build();
+  }
+
+  private void projectInvitation(Invitation invitation, String actor, String action, String previousStatus) {
+    Map<String, Object> event = new HashMap<>();
+    String eventId = "profile.invitation." + invitation.getId() + "." + action + "." + UUID.randomUUID();
+    event.put("eventId", eventId);
+    event.put("correlationId", eventId);
+    event.put("source", "PROFILE"); event.put("actorId", actor); event.put("targetType", "INVITATION");
+    event.put("targetId", invitation.getId()); event.put("action", action);
+    event.put("before", previousStatus == null ? Map.of() : Map.of("status", previousStatus));
+    event.put("after", Map.of("status", invitation.getStatus().name(), "role", invitation.getRole().name()));
+    event.put("outcome", "SUCCESS"); event.put("occurredAt", Instant.now().toString());
+    auditEventProjector.project(event);
   }
 
   private Invitation getInvitationByRawToken(String token) {
@@ -587,6 +614,6 @@ public class InvitationService implements IInvitationService {
   }
 
   private String emptyToNull(String value) {
-    return value == null || value.isBlank() ? null : value;
+    return value == null || value.isBlank() ? null : value.trim();
   }
 }

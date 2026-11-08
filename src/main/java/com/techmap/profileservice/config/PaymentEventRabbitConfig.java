@@ -32,6 +32,14 @@ public class PaymentEventRabbitConfig {
     }
 
     @Bean
+    public Queue profileAdminAuditQueue() { return new Queue("profile-admin-audit-events", true); }
+
+    @Bean
+    public Binding profileAdminAuditBinding(Queue profileAdminAuditQueue, TopicExchange paymentEventsExchange) {
+        return BindingBuilder.bind(profileAdminAuditQueue).to(paymentEventsExchange).with("admin.audit.#");
+    }
+
+    @Bean
     public Jackson2JsonMessageConverter paymentEventMessageConverter() {
         return new Jackson2JsonMessageConverter();
     }

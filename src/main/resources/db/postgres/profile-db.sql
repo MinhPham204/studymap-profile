@@ -76,6 +76,18 @@ CREATE TABLE public.subscription_email_deliveries (
     CONSTRAINT subscription_email_deliveries_pkey PRIMARY KEY (event_id)
 );
 
+CREATE TABLE public.admin_account_audit (
+    id               VARCHAR(255) NOT NULL PRIMARY KEY,
+    actor_user_id    VARCHAR(255) NOT NULL,
+    target_user_id   VARCHAR(255) NOT NULL,
+    action           VARCHAR(80) NOT NULL,
+    previous_status  VARCHAR(40),
+    resulting_status VARCHAR(40),
+    outcome          VARCHAR(40) NOT NULL,
+    failure_code     VARCHAR(120),
+    created_at       TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL
+);
+
 -- Indexes khai bao trong @Table(indexes=...) cua hai entity.
 -- Index email/user_id trung voi cot unique van duoc giu de khop source.
 CREATE INDEX idx_user_userid ON public.users (user_id);
@@ -85,6 +97,8 @@ CREATE INDEX idx_user_email_status ON public.users (email, status);
 CREATE INDEX idx_email ON public.invitation (email);
 CREATE INDEX idx_subscription_email_delivery_retry
     ON public.subscription_email_deliveries (status, next_attempt_at);
+CREATE INDEX idx_admin_audit_target_time
+    ON public.admin_account_audit (target_user_id, created_at);
 
 COMMENT ON TABLE public.users IS 'Profile nguoi dung; tai khoan va mat khau do Keycloak quan ly.';
 COMMENT ON COLUMN public.users.user_id IS 'Keycloak user ID; unique; khong phai users.id.';
@@ -96,5 +110,6 @@ COMMENT ON COLUMN public.invitation.role IS 'ERole ordinal: 0=STUDENT, 1=TEACHER
 COMMENT ON COLUMN public.invitation.status IS 'EInvitationStatus ordinal: 0=PENDING, 1=ACCEPTED, 2=REVOKED, 3=EXPIRED.';
 COMMENT ON COLUMN public.invitation.invited_user_id IS 'Keycloak user ID cua nguoi duoc moi; khong co FK trong entity.';
 COMMENT ON TABLE public.subscription_email_deliveries IS 'Idempotency va retry email het han PRO theo eventId payment outbox.';
+COMMENT ON TABLE public.admin_account_audit IS 'Nhat ky append-only thao tac vo hieu hoa tai khoan admin.';
 
 COMMIT;

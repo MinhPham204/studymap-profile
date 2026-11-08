@@ -2,7 +2,7 @@
 
 MeMap's Profile service manages application profiles, invitation-based onboarding, Keycloak user administration, profile lookup, and related integrations.
 
-HTTP: **8082**, context path **`/profile`**. gRPC: **9082**. This README was checked against the current workspace source on 2026-10-22.
+HTTP: **8082**, context path **`/profile`**. gRPC: **9082**. This README was checked against the current workspace source on 2026-11-07.
 
 ## Stack and data ownership
 
@@ -36,7 +36,7 @@ Direct host/root-stack base URL: `http://localhost:8082/profile`. Gateway base: 
 | POST | `/users/register` | Currently blocked with `@PreAuthorize("denyAll()")`; not an available public signup flow |
 | GET | `/users/my-profile` | TEACHER, STUDENT, or ADMIN; current profile |
 | PUT | `/users` | TEACHER, STUDENT, or ADMIN; update current profile |
-| PATCH | `/users/remove/{id}` | ADMIN; disable Keycloak identity and mark local user REMOVED; `id` is the local Profile row ID |
+| PATCH | `/users/remove/{userId}` | ADMIN; disable Keycloak identity and mark local user REMOVED; `userId` is the Keycloak ID and follows lifecycle protections/audit |
 | POST | `/users/change-password` | TEACHER, STUDENT, or ADMIN; change password through Keycloak |
 | POST | `/users/forgot-password` | Public; request Keycloak password-reset email |
 | POST | `/users/update-avatar` | Authenticated; multipart field `file`, delegated through `FileRepository` |
@@ -50,6 +50,23 @@ Direct host/root-stack base URL: `http://localhost:8082/profile`. Gateway base: 
 | POST | `/invitations/accept` | Public; accept token and set account details/password |
 | POST | `/invitations/accept-oauth` | Authenticated; accept token for the matching invited Keycloak identity |
 | POST | `/email/test` | Public in the current service filter; sends a test email to a hardcoded recipient |
+
+Admin directory and lifecycle routes are separate from the legacy user-search response:
+
+| Method | Path | Access / behavior |
+| --- | --- | --- |
+| GET | `/admin/users?page=0&size=10&email=&role=&status=` | ADMIN; server paging/filtering; `size` 1–100; returns actual role/status/join date |
+| GET | `/admin/users/{userId}` | ADMIN; detail by Keycloak user ID |
+| PATCH | `/admin/users/{userId}/deactivate` | ADMIN; refuses self-disable and disabling the last active admin; disables current sessions at Gateway/Realtime |
+| GET | `/admin/users/{userId}/audit?page=0&size=10` | ADMIN; paginated append-only account lifecycle history |
+| GET | `/admin/operations/metrics` | ADMIN; persisted user/invitation totals and email-delivery error count with `asOf` |
+| GET | `/admin/operations/metrics/failed-email-deliveries?page=0&size=20` | ADMIN; paginated retry metadata and safe error codes (no recipient or raw exception) |
+| GET | `/admin/operations/audit?actor=&targetType=&target=&action=&outcome=&from=&to=&page=0&size=20` | ADMIN; idempotent cross-service audit projection with safe before/after fields |
+| GET | `/internal/users/{userId}/status` | Trusted services only; requires `X-Internal-Api-Key`; never expose key to clients |
+
+See [Admin account lifecycle contract](docs/ADMIN_ACCOUNT_LIFECYCLE.md) for the gateway/realtime contract, environment key names, and the controlled migration for `admin_account_audit`.
+
+The unified audit projection is stored in `public.admin_audit_events`. Apply [V20261107_02](src/main/resources/db/postgres/migrations/V20261107_02__admin_audit_projection.sql) during a controlled database deployment; it idempotently seeds existing P0 account audit rows. New service-owned events arrive through the durable `profile-admin-audit-events` RabbitMQ queue and are deduplicated by `event_id`.
 
 User search defaults to `page=0`, `size=10`, `role=TEACHER`, with optional `email` / `userId`. Invitation listing defaults to page 0 / size 10 and supports `status` / `email` filters. Responses normally use `ApiResponse<T>` with success code `1000` and payload field **`result`**; paginated application responses use `PageResponse<T>`, whose item list is `data`.
 

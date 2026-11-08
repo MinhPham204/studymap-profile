@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 public interface InvitationRepository extends JpaRepository<Invitation, String> {
   Optional<Invitation> findByTokenHash(String tokenHash);
@@ -26,9 +27,32 @@ public interface InvitationRepository extends JpaRepository<Invitation, String> 
   @Query("""
       SELECT i FROM Invitation i
       WHERE (:status IS NULL OR i.status = :status)
-        AND (:email IS NULL OR LOWER(i.email) LIKE LOWER(CONCAT('%', :email, '%')))
+        AND (CAST(:email AS string) IS NULL OR LOWER(i.email) LIKE LOWER(CONCAT('%', CAST(:email AS string), '%')))
       """)
   Page<Invitation> findAllWithFilters(@Param("status") EInvitationStatus status,
       @Param("email") String email,
       Pageable pageable);
+
+  @Query("""
+      SELECT i FROM Invitation i
+      WHERE (i.status = com.techmap.profileservice.enums.EInvitationStatus.EXPIRED
+          OR (i.status = com.techmap.profileservice.enums.EInvitationStatus.PENDING AND i.expiresAt <= :now))
+        AND (CAST(:email AS string) IS NULL OR LOWER(i.email) LIKE LOWER(CONCAT('%', CAST(:email AS string), '%')))
+      """)
+  Page<Invitation> findAllExpiredForAdmin(@Param("email") String email, @Param("now") LocalDateTime now,
+      Pageable pageable);
+
+  @Query("""
+      SELECT i FROM Invitation i
+      WHERE i.status = com.techmap.profileservice.enums.EInvitationStatus.PENDING AND i.expiresAt > :now
+        AND (CAST(:email AS string) IS NULL OR LOWER(i.email) LIKE LOWER(CONCAT('%', CAST(:email AS string), '%')))
+      """)
+  Page<Invitation> findAllPendingForAdmin(@Param("email") String email, @Param("now") LocalDateTime now,
+      Pageable pageable);
+
+  long countByStatus(EInvitationStatus status);
+
+  long countByStatusAndExpiresAtBefore(EInvitationStatus status, LocalDateTime now);
+
+  long countByStatusAndExpiresAtAfter(EInvitationStatus status, LocalDateTime now);
 }
