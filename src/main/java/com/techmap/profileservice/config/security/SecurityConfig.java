@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -13,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
@@ -26,6 +28,7 @@ import java.util.Arrays;
 public class SecurityConfig {
     private final String[] PUBLIC_ENDPOINTS = {
             "/users/forgot-password",
+            "/internal/users/*/status",
             "/invitations/accept",
             "/invitations/validate",
             "/api-docs",
@@ -40,7 +43,7 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity httpSecurity) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity httpSecurity, ActiveProfileAccountFilter activeProfileAccountFilter) throws Exception {
         httpSecurity
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(request -> request
@@ -54,7 +57,15 @@ public class SecurityConfig {
 
         // Disable csrf
         httpSecurity.csrf(AbstractHttpConfigurer::disable);
+        httpSecurity.addFilterAfter(activeProfileAccountFilter, BearerTokenAuthenticationFilter.class);
         return httpSecurity.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<ActiveProfileAccountFilter> disableServletRegistration(ActiveProfileAccountFilter filter) {
+        FilterRegistrationBean<ActiveProfileAccountFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean

@@ -7,6 +7,7 @@ import com.techmap.profileservice.dto.response.UserEmailResponse;
 import com.techmap.profileservice.dto.response.UserResponse;
 import com.techmap.profileservice.enums.ERole;
 import com.techmap.profileservice.service.user.UserService;
+import com.techmap.profileservice.service.user.AdminUserService;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -28,6 +30,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class UserController {
     UserService userService;
+    AdminUserService adminUserService;
 
     @PostMapping("/register")
     @PreAuthorize("denyAll()")
@@ -53,12 +56,12 @@ public class UserController {
                 .build();
     }
 
-    @PatchMapping("/remove/{id}")
+    @PatchMapping("/remove/{userId}")
     @PreAuthorize("hasAnyAuthority('ADMIN')")
-    ApiResponse<UserResponse> updateProfile(@PathVariable String id) {
-        userService.removeUser(id);
-        return ApiResponse.<UserResponse>builder()
-                .message("Remove success")
+    ApiResponse<?> deactivateUser(@PathVariable String userId, Authentication authentication) {
+        return ApiResponse.builder()
+                .result(adminUserService.deactivate(authentication.getName(), userId))
+                .message("Account deactivated")
                 .build();
     }
 

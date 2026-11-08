@@ -9,6 +9,8 @@ import com.techmap.profileservice.dto.response.PageResponse;
 import com.techmap.profileservice.dto.response.ValidateTokenResponse;
 import com.techmap.profileservice.enums.EInvitationStatus;
 import com.techmap.profileservice.service.invitation.IInvitationService;
+import com.techmap.profileservice.service.user.AdminAuditEventProjector;
+import com.techmap.profileservice.exception.AppException;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/invitations")
@@ -31,16 +37,22 @@ import org.springframework.web.bind.annotation.RestController;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class InvitationController {
   IInvitationService invitationService;
+  AdminAuditEventProjector auditProjector;
 
   @PostMapping
   @PreAuthorize("hasAnyAuthority('ADMIN')")
   public ApiResponse<InvitationResponse> createInvitation(
       @Valid @RequestBody CreateInvitationRequest request,
       Authentication authentication) {
-    return ApiResponse.<InvitationResponse>builder()
-        .result(invitationService.createInvitation(request, authentication.getName()))
-        .message("Invitation created")
-        .build();
+    try {
+      return ApiResponse.<InvitationResponse>builder()
+          .result(invitationService.createInvitation(request, authentication.getName()))
+          .message("Invitation created")
+          .build();
+    } catch (RuntimeException failure) {
+      recordInvitationFailure(authentication.getName(), "new-invitation", "INVITATION_CREATE", failure);
+      throw failure;
+    }
   }
 
   @GetMapping
@@ -58,7 +70,12 @@ public class InvitationController {
   @PatchMapping("/{id}/revoke")
   @PreAuthorize("hasAnyAuthority('ADMIN')")
   public ApiResponse<Void> revokeInvitation(@PathVariable("id") String invitationId, Authentication authentication) {
-    invitationService.revokeInvitation(invitationId, authentication.getName());
+    try {
+      invitationService.revokeInvitation(invitationId, authentication.getName());
+    } catch (RuntimeException failure) {
+      recordInvitationFailure(authentication.getName(), invitationId, "INVITATION_REVOKE", failure);
+      throw failure;
+    }
     return ApiResponse.<Void>builder()
         .message("Invitation revoked")
         .build();
@@ -67,10 +84,28 @@ public class InvitationController {
   @PostMapping("/{id}/resend")
   @PreAuthorize("hasAnyAuthority('ADMIN')")
   public ApiResponse<InvitationResponse> resendInvitation(@PathVariable("id") String invitationId, Authentication authentication) {
-    return ApiResponse.<InvitationResponse>builder()
+    try {
+      return ApiResponse.<InvitationResponse>builder()
             .result(invitationService.resendInvitation(invitationId, authentication.getName()))
             .message("Invitation resent")
             .build();
+    } catch (RuntimeException failure) {
+      recordInvitationFailure(authentication.getName(), invitationId, "INVITATION_RESEND", failure);
+      throw failure;
+    }
+  }
+
+  private void recordInvitationFailure(String actor, String targetId, String action, RuntimeException failure) {
+    String eventId = "profile.invitation.rejected." + UUID.randomUUID();
+    Map<String, Object> event = new HashMap<>();
+    event.put("eventId", eventId); event.put("correlationId", eventId); event.put("source", "PROFILE");
+    event.put("actorId", actor); event.put("targetType", "INVITATION"); event.put("targetId", targetId);
+    event.put("action", action); event.put("before", Map.of()); event.put("after", Map.of());
+    event.put("outcome", failure instanceof AppException ? "REJECTED" : "FAILURE");
+    event.put("errorCode", failure instanceof AppException appException
+        ? appException.getErrorCode().name() : "INVITATION_OPERATION_FAILED");
+    event.put("occurredAt", Instant.now().toString());
+    auditProjector.project(event);
   }
   @GetMapping("/validate")
   public ApiResponse<ValidateTokenResponse> validateToken(@RequestParam("token") String token) {

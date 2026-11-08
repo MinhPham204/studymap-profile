@@ -9,8 +9,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface SubscriptionEmailDeliveryRepository extends JpaRepository<SubscriptionEmailDelivery, String> {
+    long countByLastErrorIsNotNull();
+
+    Page<SubscriptionEmailDelivery> findByLastErrorIsNotNullOrderByNextAttemptAtDesc(Pageable pageable);
+
     @Modifying
     @Transactional
     @Query("update SubscriptionEmailDelivery d set d.status = 'SENDING', d.claimedAt = :now, "
