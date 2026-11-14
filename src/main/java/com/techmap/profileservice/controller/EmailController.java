@@ -22,7 +22,7 @@ public class EmailController {
     @PostMapping("/test")
     public ApiResponse<Void> sendEmail(){
         emailService.sendHtmlEmail(
-                "22110156@student.hcmute.edu.vn",
+                "n22dccn154@student.ptithcm.edu.vn",
                 "Test Mail",
                 "\"<html><body><img src='cid:identifier1234'></body></html>\""
         );
