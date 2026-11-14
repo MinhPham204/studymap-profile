@@ -160,7 +160,7 @@ class UserServiceNotificationStreamTest {
         when(identityClient.resetPassword(eq("Bearer client-token"), eq("user-123"), any()))
                 .thenReturn(ResponseEntity.noContent().build());
 
-        userService.changePassword("NewPass@123");
+        userService.changePassword("OldPass@123", "NewPass@123");
 
         ArgumentCaptor<NotificationEventMessage> captor = ArgumentCaptor.forClass(NotificationEventMessage.class);
         verify(notificationStreamPublisher).publish(captor.capture());
@@ -172,6 +172,21 @@ class UserServiceNotificationStreamTest {
         assertThat(message.getReferenceType()).isEqualTo("USER");
         assertThat(message.getReferenceId()).isEqualTo("user-123");
         assertThat(message.getMetadata()).containsKey("changedAt");
+    }
+
+    @Test
+    void changePasswordRejectsIncorrectCurrentPasswordWithoutResettingIdentity() {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none")
+                .subject("user-123").claim("preferred_username", "johnny").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+        when(tokenExchangeService.getTokenForUser(any()))
+                .thenThrow(new com.techmap.profileservice.exception.AppException(
+                        com.techmap.profileservice.exception.ErrorCode.INVALID_USERNAME_OR_PASSWORD));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.techmap.profileservice.exception.AppException.class,
+                () -> userService.changePassword("wrong", "NewPass@123"));
+        verify(identityClient, never()).resetPassword(any(), any(), any());
     }
 
     @Test

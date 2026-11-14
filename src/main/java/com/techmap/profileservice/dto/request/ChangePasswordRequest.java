@@ -12,6 +12,11 @@ import lombok.experimental.FieldDefaults;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ChangePasswordRequest {
+    @NotBlank(message = "Current password is required")
+    @ToString.Exclude
+    String currentPassword;
+
+    @ToString.Exclude
     @NotBlank(message = "New password is required")
     @Pattern(
             regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$#!%*?&]).{8,}$",

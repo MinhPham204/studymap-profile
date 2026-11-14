@@ -123,7 +123,14 @@ public class UserService implements IUserService {
      * s3: update user on Identity Provider
      */
     @Override
-    public void changePassword(String newPassword) {
+    public void changePassword(String currentPassword, String newPassword) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        var jwt = extractJwt(authentication);
+        String username = jwt == null ? null : jwt.getClaimAsString("preferred_username");
+        if (username == null || currentPassword == null || currentPassword.isBlank()
+                || !validateUserPassword(username, currentPassword)) {
+            throw new AppException(ErrorCode.INVALID_USERNAME_OR_PASSWORD);
+        }
         try {
             var tokenClient = tokenExchangeService.getAccessTokenForClient(
                     TokenClientExchangeParamRequest.builder()

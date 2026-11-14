@@ -68,7 +68,7 @@ public class UserController {
     @PostMapping("/change-password")
     @PreAuthorize("hasAnyAuthority('TEACHER', 'STUDENT', 'ADMIN')")
     ApiResponse<?> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
-        userService.changePassword(request.getNewPassword());
+        userService.changePassword(request.getCurrentPassword(), request.getNewPassword());
         return ApiResponse.builder().message("Success").build();
     }
 

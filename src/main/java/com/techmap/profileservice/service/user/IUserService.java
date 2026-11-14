@@ -13,7 +13,7 @@ import java.util.List;
 public interface IUserService {
     void forgotPassword(String email);
 
-    void changePassword(String newPassword);
+    void changePassword(String currentPassword, String newPassword);
 
     UserResponse register(UserRequest request);
 
