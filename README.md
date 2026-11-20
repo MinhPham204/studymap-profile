@@ -1,6 +1,6 @@
 # Profile Service
 
-MeMap's Profile service manages application profiles, invitation-based onboarding, Keycloak user administration, profile lookup, and related integrations.
+StudyMap's Profile service manages application profiles, invitation-based onboarding, Keycloak user administration, profile lookup, and related integrations.
 
 HTTP: **8082**, context path **`/profile`**. gRPC: **9082**. This README was checked against the current workspace source on 2026-11-07.
 
