@@ -48,7 +48,7 @@ public class SubscriptionExpiredEmailDeliveryService {
         }
 
         try {
-            emailService.sendHtmlEmailNow(user.getEmail(), "Your MeMap PRO plan has expired",
+            emailService.sendHtmlEmailNow(user.getEmail(), "Your StudyMap PRO plan has expired",
                     buildHtml(event.periodEnd()));
         } catch (RuntimeException failure) {
             delivery.setStatus(PENDING);

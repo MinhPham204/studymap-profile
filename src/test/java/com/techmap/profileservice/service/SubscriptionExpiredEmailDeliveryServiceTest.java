@@ -38,7 +38,7 @@ class SubscriptionExpiredEmailDeliveryServiceTest {
         service.deliver(event());
 
         verify(emailService, times(1)).sendHtmlEmailNow(eq("student@example.test"),
-                eq("Your MeMap PRO plan has expired"), contains("/billing"));
+                eq("Your StudyMap PRO plan has expired"), contains("/billing"));
         ArgumentCaptor<SubscriptionEmailDelivery> captor = ArgumentCaptor.forClass(SubscriptionEmailDelivery.class);
         verify(deliveryRepository, times(2)).saveAndFlush(captor.capture());
         assertThat(captor.getAllValues().getLast().getStatus()).isEqualTo("SENT");
