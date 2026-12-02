@@ -8,13 +8,18 @@ import com.techmap.profileservice.dto.identity.response.RoleResponse;
 import com.techmap.profileservice.dto.request.AcceptInvitationOAuthRequest;
 import com.techmap.profileservice.dto.request.AcceptInvitationRequest;
 import com.techmap.profileservice.dto.request.CreateInvitationRequest;
+import com.techmap.profileservice.dto.request.BulkInvitationValidationRequest;
+import com.techmap.profileservice.dto.request.BulkInvitationDeliveryStatusRequest;
 import com.techmap.profileservice.dto.response.InvitationResponse;
+import com.techmap.profileservice.dto.response.BulkInvitationValidationResponse;
+import com.techmap.profileservice.dto.response.BulkInvitationDeliveryStatusResponse;
 import com.techmap.profileservice.dto.response.PageResponse;
 import com.techmap.profileservice.dto.response.ValidateTokenResponse;
 import com.techmap.profileservice.entity.Invitation;
 import com.techmap.profileservice.entity.User;
 import com.techmap.profileservice.enums.EGender;
 import com.techmap.profileservice.enums.EInvitationStatus;
+import com.techmap.profileservice.enums.EInvitationEmailStatus;
 import com.techmap.profileservice.enums.ERole;
 import com.techmap.profileservice.enums.EUserStatus;
 import com.techmap.profileservice.exception.AppException;
@@ -22,13 +27,13 @@ import com.techmap.profileservice.exception.ErrorCode;
 import com.techmap.profileservice.exception.ErrorNormalizer;
 import com.techmap.profileservice.mapper.InvitationMapper;
 import com.techmap.profileservice.mapper.UserMapper;
-import com.techmap.profileservice.repository.IEmailService;
 import com.techmap.profileservice.repository.InvitationRepository;
 import com.techmap.profileservice.repository.UserRepository;
 import com.techmap.profileservice.repository.identity.IdentityClient;
 import com.techmap.profileservice.service.identity.TokenExchangeService;
 import com.techmap.profileservice.service.user.AdminAuditEventProjector;
 import com.techmap.profileservice.utils.InvitationTokenUtils;
+import jakarta.persistence.EntityManager;
 import feign.FeignException;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +48,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.time.Instant;
@@ -51,6 +58,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.List;
 import java.util.Objects;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -61,9 +70,10 @@ public class InvitationService implements IInvitationService {
   InvitationMapper invitationMapper;
   IdentityClient identityClient;
   TokenExchangeService tokenExchangeService;
+  EntityManager entityManager;
   ErrorNormalizer errorNormalizer;
   UserRepository userRepository;
-  IEmailService emailService;
+  InvitationEmailDeliveryService invitationEmailDeliveryService;
   UserMapper userMapper;
   AdminAuditEventProjector auditEventProjector;
 
@@ -81,13 +91,20 @@ public class InvitationService implements IInvitationService {
     // check role
     validateInvitableRole(request.getRole());
 
+    String normalizedEmail = normalizeEmail(request.getEmail());
+    entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(hashtextextended(:normalizedEmail, 0))")
+        .setParameter("normalizedEmail", normalizedEmail)
+        .getSingleResult();
+    if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+      throw new AppException(ErrorCode.EMAIL_EXISTED);
+    }
+
     // find duplicate email
     LocalDateTime now = LocalDateTime.now();
-    List<Invitation> pendingInvitations = invitationRepository.findByEmailAndStatus(
-        request.getEmail(), EInvitationStatus.PENDING);
-
-    for (Invitation pending : pendingInvitations) {
-      if (pending.getExpiresAt().isAfter(now)) {
+    Invitation pending = invitationRepository.findFirstByEmailIgnoreCaseAndStatus(
+        normalizedEmail, EInvitationStatus.PENDING).orElse(null);
+    if (pending != null) {
+      if (pending.getExpiresAt() != null && pending.getExpiresAt().isAfter(now)) {
         throw new AppException(ErrorCode.INVITATION_ALREADY_EXISTS);
       }
       markExpired(pending);
@@ -97,73 +114,36 @@ public class InvitationService implements IInvitationService {
     String rawToken = InvitationTokenUtils.generateToken();
     String tokenHash = InvitationTokenUtils.sha256(rawToken);
     LocalDateTime expiresAt = now.plusHours(24);
-    String invitedUserId = provisionInvitedIdentity(request.getEmail(), request.getRole());
+    String invitedUserId = provisionInvitedIdentity(normalizedEmail, request.getRole());
 
     Invitation invitation = Invitation.builder()
-        .email(request.getEmail())
+        .email(normalizedEmail)
         .role(request.getRole())
         .status(EInvitationStatus.PENDING)
         .tokenHash(tokenHash)
         .expiresAt(expiresAt)
         .createdBy(createdBy)
         .invitedUserId(invitedUserId)
+        .emailDeliveryStatus(EInvitationEmailStatus.QUEUED)
+        .emailDeliveryAttemptId(UUID.randomUUID().toString())
         .build();
 
-    Invitation savedInvitation = invitationRepository.save(invitation);
+    Invitation savedInvitation;
+    try {
+      savedInvitation = invitationRepository.saveAndFlush(invitation);
+    } catch (RuntimeException persistenceFailure) {
+      boolean compensationFailed = false;
+      try {
+        tokenExchangeService.deleteUser(invitedUserId);
+      } catch (RuntimeException cleanupFailure) {
+        compensationFailed = true;
+        log.warn("Could not remove provisioned identity after invitation persistence failure");
+      }
+      if (compensationFailed) throw new AppException(ErrorCode.INVITATION_COMPENSATION_FAILED);
+      throw persistenceFailure;
+    }
 
-    // send email
-    String inviteLink = "https://roadmap.memap.id.vn/invite?token=" + rawToken;
-
-    String contentEmail = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8">
-          <title>You're invited</title>
-        </head>
-        <body style="font-family: Arial, sans-serif; background-color:#f6f8fb; padding:20px;">
-        
-          <div style="max-width:600px; margin:auto; background:#ffffff; padding:30px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.05);">
-        
-            <h2 style="color:#333;">🎉 You're invited to join Roadmap App</h2>
-        
-            <p style="font-size:14px; color:#555;">
-              You have been invited to join our platform. Click the button below to accept the invitation and set up your account.
-            </p>
-        
-            <div style="text-align:center; margin:30px 0;">
-              <a href="%s"
-                 style="background:#4f46e5; color:#fff; padding:12px 24px; text-decoration:none;
-                        border-radius:8px; font-weight:bold; display:inline-block;">
-                Accept Invitation
-              </a>
-            </div>
-        
-            <p style="font-size:12px; color:#888;">
-              If the button doesn't work, copy and paste this link into your browser:
-            </p>
-        
-            <p style="font-size:12px; word-break:break-all; color:#4f46e5;">
-              %s
-            </p>
-        
-            <hr style="margin:20px 0; border:none; border-top:1px solid #eee;" />
-        
-            <p style="font-size:11px; color:#aaa;">
-              This link will expire in 24 hours. If you did not expect this email, you can ignore it.
-            </p>
-        
-          </div>
-        
-        </body>
-        </html>
-        """.formatted(inviteLink, inviteLink);
-
-    emailService.sendHtmlEmail(
-            request.getEmail(),
-            "🎉 You're invited to Roadmap App",
-            contentEmail
-    );
+    queueEmailAfterCommit(savedInvitation, rawToken);
     projectInvitation(savedInvitation, createdBy, "INVITATION_CREATE", null);
 
 //    InvitationEventMessage invitationEvent = InvitationEventMessage.builder()
@@ -287,94 +267,41 @@ public class InvitationService implements IInvitationService {
   }
 
   @Override
+  @Transactional
   public InvitationResponse resendInvitation(String invitationId, String resendBy) {
-      Invitation invitation = invitationRepository.findById(invitationId)
-              .orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
-
-      if(invitation.getStatus() == EInvitationStatus.ACCEPTED) {
-        throw new AppException(ErrorCode.INVITATION_ALREADY_ACCEPTED);
-      }
-
-      if(invitation.getStatus() == EInvitationStatus.REVOKED) {
-        throw new AppException(ErrorCode.INVITATION_REVOKED);
-      }
-
-      if(invitation.getStatus() == EInvitationStatus.PENDING) {
-        throw new AppException(ErrorCode.INVITATION_PENDING);
-      }
-
-      // generate new token
-      String rawToken = InvitationTokenUtils.generateToken();
-      String hashToken = InvitationTokenUtils.sha256(rawToken);
-      LocalDateTime expiresAt = LocalDateTime.now().plusHours(24);
-
-      invitation.setTokenHash(hashToken);
-      invitation.setExpiresAt(expiresAt);
-      invitation.setStatus(EInvitationStatus.PENDING);
-      invitation.setCreatedBy(resendBy);
-      ensureInvitedIdentity(invitation);
-
-      // send email
-    String inviteLink = "https://roadmap.memap.id.vn/invite?token=" + rawToken;
-
-    String contentEmail = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="UTF-8">
-          <title>You're invited</title>
-        </head>
-        <body style="font-family: Arial, sans-serif; background-color:#f6f8fb; padding:20px;">
-        
-          <div style="max-width:600px; margin:auto; background:#ffffff; padding:30px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.05);">
-        
-            <h2 style="color:#333;">🎉 You're invited to join Roadmap App</h2>
-        
-            <p style="font-size:14px; color:#555;">
-              You have been invited to join our platform. Click the button below to accept the invitation and set up your account.
-            </p>
-        
-            <div style="text-align:center; margin:30px 0;">
-              <a href="%s"
-                 style="background:#4f46e5; color:#fff; padding:12px 24px; text-decoration:none;
-                        border-radius:8px; font-weight:bold; display:inline-block;">
-                Accept Invitation
-              </a>
-            </div>
-        
-            <p style="font-size:12px; color:#888;">
-              If the button doesn't work, copy and paste this link into your browser:
-            </p>
-        
-            <p style="font-size:12px; word-break:break-all; color:#4f46e5;">
-              %s
-            </p>
-        
-            <hr style="margin:20px 0; border:none; border-top:1px solid #eee;" />
-        
-            <p style="font-size:11px; color:#aaa;">
-              This link will expire in 24 hours. If you did not expect this email, you can ignore it.
-            </p>
-        
-          </div>
-        
-        </body>
-        </html>
-        """.formatted(inviteLink, inviteLink);
-
-      emailService.sendHtmlEmail(
-              invitation.getEmail(),
-              "🎉 You're invited to Roadmap App",
-              contentEmail
-      );
-
-      // update object
-      Invitation updatedInvitation = invitationRepository.save(invitation);
-      projectInvitation(updatedInvitation, resendBy, "INVITATION_RESEND", EInvitationStatus.EXPIRED.name());
-
-      return invitationMapper.toInvitationResponse(updatedInvitation);
+    return retryInvitationEmail(invitationId, resendBy);
   }
 
+  @Override
+  @Transactional
+  public InvitationResponse retryInvitationEmail(String invitationId, String retryBy) {
+    Invitation invitation = invitationRepository.findById(invitationId)
+        .orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
+    if (invitation.getStatus() == EInvitationStatus.ACCEPTED) {
+      throw new AppException(ErrorCode.INVITATION_ALREADY_ACCEPTED);
+    }
+    if (invitation.getStatus() == EInvitationStatus.REVOKED) {
+      throw new AppException(ErrorCode.INVITATION_REVOKED);
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    boolean expired = invitation.getStatus() == EInvitationStatus.EXPIRED
+        || invitation.getStatus() == EInvitationStatus.PENDING
+            && (invitation.getExpiresAt() == null || !invitation.getExpiresAt().isAfter(now));
+    String rawToken = InvitationTokenUtils.generateToken();
+    invitation.setTokenHash(InvitationTokenUtils.sha256(rawToken));
+    invitation.setExpiresAt(now.plusHours(24));
+    invitation.setStatus(EInvitationStatus.PENDING);
+    invitation.setCreatedBy(retryBy);
+    invitation.setEmailDeliveryStatus(EInvitationEmailStatus.QUEUED);
+    invitation.setEmailDeliveryErrorCode(null);
+    invitation.setEmailSentAt(null);
+    invitation.setEmailDeliveryAttemptId(UUID.randomUUID().toString());
+    Invitation saved = invitationRepository.save(invitation);
+    projectInvitation(saved, retryBy, "INVITATION_RESEND", expired ? EInvitationStatus.EXPIRED.name() : EInvitationStatus.PENDING.name());
+    queueEmailAfterCommit(saved, rawToken);
+    return invitationMapper.toInvitationResponse(saved);
+  }
   @Override
   @Transactional(readOnly = true)
   public PageResponse<InvitationResponse> listInvitations(EInvitationStatus status, String email, int page, int size) {
@@ -398,6 +325,138 @@ public class InvitationService implements IInvitationService {
         .totalElements(resultPage.getTotalElements())
         .data(data)
         .build();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public BulkInvitationValidationResponse validateBulkInvitations(BulkInvitationValidationRequest request) {
+    List<BulkInvitationValidationRequest.Row> input = request == null || request.getRows() == null
+        ? List.of() : request.getRows();
+    if (input.isEmpty() || input.size() > 2000) {
+      throw new AppException(ErrorCode.METHOD_ARGUMENT_NOT_VALID);
+    }
+    List<String> normalizedEmails = input.stream().map(row -> normalizeEmail(row.getEmail()))
+        .filter(email -> !email.isBlank()).distinct().toList();
+    Map<String, User> users = userRepository.findAllByEmailIgnoreCaseIn(normalizedEmails).stream()
+        .collect(Collectors.toMap(user -> normalizeEmail(user.getEmail()), user -> user, (first, ignored) -> first));
+    Map<String, List<Invitation>> invitations = invitationRepository.findAllByEmailIgnoreCaseIn(normalizedEmails)
+        .stream().collect(Collectors.groupingBy(invitation -> normalizeEmail(invitation.getEmail())));
+    Map<String, List<Integer>> rowsByEmail = new HashMap<>();
+    for (int index = 0; index < input.size(); index++) {
+      String email = normalizeEmail(input.get(index).getEmail());
+      if (!email.isBlank()) rowsByEmail.computeIfAbsent(email, ignored -> new java.util.ArrayList<>()).add(index);
+    }
+
+    List<BulkInvitationValidationResponse.Row> rows = new java.util.ArrayList<>();
+    LocalDateTime now = LocalDateTime.now();
+    for (int index = 0; index < input.size(); index++) {
+      BulkInvitationValidationRequest.Row row = input.get(index);
+      String email = normalizeEmail(row.getEmail());
+      String role = row.getRole() == null ? "" : row.getRole().trim().toUpperCase(Locale.ROOT);
+      String outcome = "ELIGIBLE";
+      String errorCode = null;
+      String message = "Ready to invite.";
+      if (email.isBlank() || email.length() > 254 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+        outcome = "INVALID"; errorCode = "INVITATION_EMAIL_INVALID"; message = "Enter a valid email address.";
+      } else if (!role.equals(ERole.STUDENT.name()) && !role.equals(ERole.TEACHER.name())) {
+        outcome = "INVALID"; errorCode = "INVITATION_INVALID_ROLE"; message = "Role must be STUDENT or TEACHER.";
+      } else if (rowsByEmail.getOrDefault(email, List.of()).size() > 1) {
+        List<Integer> indexes = rowsByEmail.get(email);
+        boolean conflicting = indexes.stream().map(i -> input.get(i).getRole() == null ? ""
+            : input.get(i).getRole().trim().toUpperCase(Locale.ROOT)).distinct().count() > 1;
+        if (conflicting) {
+          outcome = "CONFLICT"; errorCode = "INVITATION_ROLE_CONFLICT"; message = "This email has conflicting roles in the file.";
+        } else if (index != indexes.get(0)) {
+          outcome = "SKIPPED"; errorCode = "INVITATION_DUPLICATE_IN_FILE"; message = "A previous row already contains this email.";
+        }
+      }
+      if (outcome.equals("ELIGIBLE") && users.containsKey(email)) {
+        outcome = "SKIPPED"; errorCode = "EMAIL_EXISTED"; message = "An account already exists for this email.";
+      }
+      if (outcome.equals("ELIGIBLE")) {
+        Invitation pending = invitations.getOrDefault(email, List.of()).stream()
+            .filter(item -> item.getStatus() == EInvitationStatus.PENDING && item.getExpiresAt() != null
+                && item.getExpiresAt().isAfter(now)).findFirst().orElse(null);
+        if (pending != null) {
+          outcome = "SKIPPED"; errorCode = "INVITATION_ALREADY_EXISTS"; message = "A valid invitation already exists.";
+        }
+      }
+      rows.add(new BulkInvitationValidationResponse.Row(row.getRowNumber(), email, role, outcome, errorCode, message));
+    }
+    return new BulkInvitationValidationResponse(List.copyOf(rows));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public BulkInvitationDeliveryStatusResponse getBulkDeliveryStatus(BulkInvitationDeliveryStatusRequest request) {
+    List<String> ids = request == null || request.getInvitationIds() == null ? List.of() : request.getInvitationIds();
+    if (ids.isEmpty() || ids.size() > 2000) {
+      throw new AppException(ErrorCode.METHOD_ARGUMENT_NOT_VALID);
+    }
+    List<BulkInvitationDeliveryStatusResponse.Row> rows = java.util.stream.StreamSupport
+        .stream(invitationRepository.findAllById(ids).spliterator(), false)
+        .map(invitation -> new BulkInvitationDeliveryStatusResponse.Row(
+            invitation.getId(), invitation.getStatus(),
+            invitation.getEmailDeliveryStatus() == null ? EInvitationEmailStatus.UNKNOWN : invitation.getEmailDeliveryStatus(),
+            invitation.getEmailDeliveryErrorCode(), invitation.getExpiresAt()))
+        .toList();
+    return new BulkInvitationDeliveryStatusResponse(rows);
+  }
+
+  private String normalizeEmail(String email) {
+    return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+  }
+
+  private void queueEmailAfterCommit(Invitation invitation, String rawToken) {
+    String attemptId = invitation.getEmailDeliveryAttemptId();
+    String content = invitationEmailContent(rawToken);
+    Runnable delivery = () -> invitationEmailDeliveryService.deliver(
+        invitation.getId(), attemptId, invitation.getEmail(), "🎉 You're invited to Roadmap App", content);
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+        @Override public void afterCommit() { delivery.run(); }
+      });
+    } else {
+      delivery.run();
+    }
+  }
+
+  private String invitationEmailContent(String rawToken) {
+    String inviteLink = "https://roadmap.memap.id.vn/invite?token=" + rawToken;
+    return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>You're invited</title>
+        </head>
+        <body style="font-family: Arial, sans-serif; background-color:#f6f8fb; padding:20px;">
+          <div style="max-width:600px; margin:auto; background:#ffffff; padding:30px; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.05);">
+            <h2 style="color:#333;">🎉 You're invited to join Roadmap App</h2>
+            <p style="font-size:14px; color:#555;">
+              You have been invited to join our platform. Click the button below to accept the invitation and set up your account.
+            </p>
+            <div style="text-align:center; margin:30px 0;">
+              <a href="%s"
+                 style="background:#4f46e5; color:#fff; padding:12px 24px; text-decoration:none;
+                        border-radius:8px; font-weight:bold; display:inline-block;">
+                Accept Invitation
+              </a>
+            </div>
+            <p style="font-size:12px; color:#888;">
+              If the button doesn't work, copy and paste this link into your browser:
+            </p>
+            <p style="font-size:12px; word-break:break-all; color:#4f46e5;">
+              %s
+            </p>
+            <hr style="margin:20px 0; border:none; border-top:1px solid #eee;" />
+            <p style="font-size:11px; color:#aaa;">
+              This link will expire in 24 hours. If you did not expect this email, you can ignore it.
+            </p>
+          </div>
+        </body>
+        </html>
+        """.formatted(inviteLink, inviteLink);
   }
 
   private void projectInvitation(Invitation invitation, String actor, String action, String previousStatus) {
@@ -448,8 +507,10 @@ public class InvitationService implements IInvitationService {
   }
 
   private String provisionInvitedIdentity(String email, ERole role) {
+    String token = null;
+    String createdUserId = null;
     try {
-      String token = tokenExchangeService.getAccessTokenForClient(TokenClientExchangeParamRequest.builder()
+      token = tokenExchangeService.getAccessTokenForClient(TokenClientExchangeParamRequest.builder()
           .grant_type("client_credentials")
           .client_id(clientId)
           .client_secret(clientSecret)
@@ -468,16 +529,41 @@ public class InvitationService implements IInvitationService {
               .emailVerified(true)
               .build());
 
-      String userId = extractUserId(createResponse);
+      createdUserId = extractUserId(createResponse);
+      if (createdUserId == null || createdUserId.isBlank()) {
+        throw new AppException(ErrorCode.INVITATION_COMPENSATION_FAILED);
+      }
 
       identityClient.assignRoleForUser(
           "Bearer " + token,
-          userId,
+          createdUserId,
           List.of(new AssignRoleParam(roleResponse.getId(), roleResponse.getName())));
 
-      return userId;
+      return createdUserId;
     } catch (FeignException exception) {
+      boolean compensationFailed = false;
+      if (createdUserId != null && token != null) {
+        try {
+          identityClient.deleteUser("Bearer " + token, createdUserId);
+        } catch (RuntimeException cleanupFailure) {
+          compensationFailed = true;
+          log.warn("Could not remove partially provisioned invitation identity");
+        }
+      }
+      if (compensationFailed) throw new AppException(ErrorCode.INVITATION_COMPENSATION_FAILED);
       throw errorNormalizer.handleKeyCloakException(exception);
+    } catch (RuntimeException failure) {
+      boolean compensationFailed = false;
+      if (createdUserId != null && token != null) {
+        try {
+          identityClient.deleteUser("Bearer " + token, createdUserId);
+        } catch (RuntimeException cleanupFailure) {
+          compensationFailed = true;
+          log.warn("Could not remove partially provisioned invitation identity");
+        }
+      }
+      if (compensationFailed) throw new AppException(ErrorCode.INVITATION_COMPENSATION_FAILED);
+      throw failure;
     }
   }
 
@@ -589,7 +675,7 @@ public class InvitationService implements IInvitationService {
   private String extractUserId(ResponseEntity<?> response) {
     String location = response.getHeaders().getFirst("Location");
     if (location == null || location.isBlank()) {
-      throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
+      throw new AppException(ErrorCode.INVITATION_COMPENSATION_FAILED);
     }
     String[] split = location.split("/");
     return split[split.length - 1];

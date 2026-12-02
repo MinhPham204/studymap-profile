@@ -10,6 +10,7 @@ import org.springframework.data.repository.NoRepositoryBean;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import java.time.LocalDateTime;
 
@@ -21,6 +22,8 @@ public interface InvitationRepository extends JpaRepository<Invitation, String> 
   Optional<Invitation> findFirstByInvitedUserIdAndStatus(String invitedUserId, EInvitationStatus status);
 
   Optional<Invitation> findFirstByEmailIgnoreCaseAndStatus(String email, EInvitationStatus status);
+
+  List<Invitation> findAllByEmailIgnoreCaseIn(Collection<String> emails);
 
   List<Invitation> findByStatus(EInvitationStatus status);
 

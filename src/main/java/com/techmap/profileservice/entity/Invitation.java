@@ -1,6 +1,7 @@
 package com.techmap.profileservice.entity;
 
 import com.techmap.profileservice.enums.EInvitationStatus;
+import com.techmap.profileservice.enums.EInvitationEmailStatus;
 import com.techmap.profileservice.enums.ERole;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -48,6 +49,15 @@ public class Invitation {
   private String createdBy;
 
   private String invitedUserId;
+
+  @Enumerated(EnumType.STRING)
+  private EInvitationEmailStatus emailDeliveryStatus;
+
+  private String emailDeliveryAttemptId;
+
+  private String emailDeliveryErrorCode;
+
+  private LocalDateTime emailSentAt;
 
   @CreatedDate
   private LocalDateTime createdAt;

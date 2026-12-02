@@ -43,6 +43,10 @@ public interface IdentityClient {
     ResponseEntity<?> createUser(@RequestHeader("Authorization") String token,
                                  @RequestBody UserCreationParam param);
 
+    @DeleteMapping(value = "/admin/realms/"+"${idp.realm}"+"/users/{userId}")
+    ResponseEntity<Void> deleteUser(@RequestHeader("Authorization") String token,
+                                    @PathVariable String userId);
+
     @PutMapping(value = "/admin/realms/" +"${idp.realm}" +"/users/{userId}")
     ResponseEntity<?> updateUser(@RequestHeader("authorization") String token,
                                  @PathVariable String userId,

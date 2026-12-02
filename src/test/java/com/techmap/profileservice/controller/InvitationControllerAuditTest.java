@@ -1,6 +1,8 @@
 package com.techmap.profileservice.controller;
 
 import com.techmap.profileservice.dto.request.CreateInvitationRequest;
+import com.techmap.profileservice.dto.request.BulkInvitationValidationRequest;
+import com.techmap.profileservice.dto.request.BulkInvitationDeliveryStatusRequest;
 import com.techmap.profileservice.exception.AppException;
 import com.techmap.profileservice.exception.ErrorCode;
 import com.techmap.profileservice.service.invitation.IInvitationService;
@@ -8,6 +10,7 @@ import com.techmap.profileservice.service.user.AdminAuditEventProjector;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.Map;
 
@@ -19,6 +22,19 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
 class InvitationControllerAuditTest {
+    @Test
+    void bulkAdminRoutesRequireAdminAuthority() throws Exception {
+        assertAdminOnly("validateBulkInvitations", BulkInvitationValidationRequest.class);
+        assertAdminOnly("getBulkDeliveryStatus", BulkInvitationDeliveryStatusRequest.class);
+        assertAdminOnly("retryInvitationEmail", String.class, org.springframework.security.core.Authentication.class);
+    }
+
+    private void assertAdminOnly(String method, Class<?>... parameters) throws Exception {
+        var annotation = InvitationController.class.getMethod(method, parameters).getAnnotation(PreAuthorize.class);
+        assertThat(annotation).isNotNull();
+        assertThat(annotation.value()).contains("ADMIN");
+    }
+
     @Test
     void recordsSafeRejectedAuditForFailedAdminMutation() {
         IInvitationService invitations = mock(IInvitationService.class);

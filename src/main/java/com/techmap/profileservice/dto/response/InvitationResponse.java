@@ -2,6 +2,7 @@ package com.techmap.profileservice.dto.response;
 
 import com.techmap.profileservice.enums.EInvitationStatus;
 import com.techmap.profileservice.enums.ERole;
+import com.techmap.profileservice.enums.EInvitationEmailStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -20,4 +21,6 @@ public class InvitationResponse {
   private EInvitationStatus status;
   private LocalDateTime expiresAt;
   private LocalDateTime createdAt;
+  private EInvitationEmailStatus emailDeliveryStatus;
+  private String emailDeliveryErrorCode;
 }

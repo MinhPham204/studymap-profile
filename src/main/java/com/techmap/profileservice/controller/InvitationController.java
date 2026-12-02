@@ -4,9 +4,13 @@ import com.techmap.profileservice.dto.ApiResponse;
 import com.techmap.profileservice.dto.request.AcceptInvitationOAuthRequest;
 import com.techmap.profileservice.dto.request.AcceptInvitationRequest;
 import com.techmap.profileservice.dto.request.CreateInvitationRequest;
+import com.techmap.profileservice.dto.request.BulkInvitationValidationRequest;
+import com.techmap.profileservice.dto.request.BulkInvitationDeliveryStatusRequest;
 import com.techmap.profileservice.dto.response.InvitationResponse;
 import com.techmap.profileservice.dto.response.PageResponse;
 import com.techmap.profileservice.dto.response.ValidateTokenResponse;
+import com.techmap.profileservice.dto.response.BulkInvitationValidationResponse;
+import com.techmap.profileservice.dto.response.BulkInvitationDeliveryStatusResponse;
 import com.techmap.profileservice.enums.EInvitationStatus;
 import com.techmap.profileservice.service.invitation.IInvitationService;
 import com.techmap.profileservice.service.user.AdminAuditEventProjector;
@@ -55,6 +59,24 @@ public class InvitationController {
     }
   }
 
+  @PostMapping("/bulk/validate")
+  @PreAuthorize("hasAnyAuthority('ADMIN')")
+  public ApiResponse<BulkInvitationValidationResponse> validateBulkInvitations(
+      @Valid @RequestBody BulkInvitationValidationRequest request) {
+    return ApiResponse.<BulkInvitationValidationResponse>builder()
+        .result(invitationService.validateBulkInvitations(request))
+        .build();
+  }
+
+  @PostMapping("/bulk/delivery-status")
+  @PreAuthorize("hasAnyAuthority('ADMIN')")
+  public ApiResponse<BulkInvitationDeliveryStatusResponse> getBulkDeliveryStatus(
+      @Valid @RequestBody BulkInvitationDeliveryStatusRequest request) {
+    return ApiResponse.<BulkInvitationDeliveryStatusResponse>builder()
+        .result(invitationService.getBulkDeliveryStatus(request))
+        .build();
+  }
+
   @GetMapping
   @PreAuthorize("hasAnyAuthority('ADMIN')")
   public ApiResponse<PageResponse<InvitationResponse>> listInvitations(
@@ -89,6 +111,21 @@ public class InvitationController {
             .result(invitationService.resendInvitation(invitationId, authentication.getName()))
             .message("Invitation resent")
             .build();
+    } catch (RuntimeException failure) {
+      recordInvitationFailure(authentication.getName(), invitationId, "INVITATION_RESEND", failure);
+      throw failure;
+    }
+  }
+
+  @PostMapping("/{id}/retry-email")
+  @PreAuthorize("hasAnyAuthority('ADMIN')")
+  public ApiResponse<InvitationResponse> retryInvitationEmail(
+      @PathVariable("id") String invitationId, Authentication authentication) {
+    try {
+      return ApiResponse.<InvitationResponse>builder()
+          .result(invitationService.retryInvitationEmail(invitationId, authentication.getName()))
+          .message("Invitation email queued")
+          .build();
     } catch (RuntimeException failure) {
       recordInvitationFailure(authentication.getName(), invitationId, "INVITATION_RESEND", failure);
       throw failure;

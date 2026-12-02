@@ -35,6 +35,7 @@ public enum ErrorCode {
     INVITATION_INVALID_ROLE(2022, "Invitation role is invalid", HttpStatus.BAD_REQUEST),
     INVITATION_PENDING(2023, "Invitation is still pending", HttpStatus.BAD_REQUEST),
     ACCOUNT_NOT_FULLY_SETUP(2024, "Account is not fully set up. Please complete your account setup first.", HttpStatus.BAD_REQUEST),
+    INVITATION_COMPENSATION_FAILED(2025, "Invitation setup failed and identity cleanup needs attention.", HttpStatus.INTERNAL_SERVER_ERROR),
     ;
 
     ErrorCode(int code, String message, HttpStatusCode statusCode) {

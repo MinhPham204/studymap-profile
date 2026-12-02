@@ -63,7 +63,7 @@ management:
 app:
   cookie:
     accessToken: access_token
-    maxAgeAccessToken: 600 #10min
+    maxAgeAccessToken: 18000 #5h
     secure: true
     sameSite: None
     httpOnly: true

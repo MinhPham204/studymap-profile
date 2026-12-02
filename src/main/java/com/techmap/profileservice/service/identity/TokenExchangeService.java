@@ -71,6 +71,14 @@ public class TokenExchangeService {
         }
     }
 
+    public ResponseEntity<Void> deleteUser(String userId) {
+        try {
+            return identityClient.deleteUser(getBearerClientToken(), userId);
+        } catch (FeignException exception) {
+            throw errorNormalizer.handleKeyCloakException(exception);
+        }
+    }
+
     public ResponseEntity<?> createUserDisabled(UserCreationParam param) {
         param.setEnabled(false);
         return createUser(param);
