@@ -68,6 +68,8 @@ See [Admin account lifecycle contract](docs/ADMIN_ACCOUNT_LIFECYCLE.md) for the 
 
 The unified audit projection is stored in `public.admin_audit_events`. Apply [V20261107_02](src/main/resources/db/postgres/migrations/V20261107_02__admin_audit_projection.sql) during a controlled database deployment; it idempotently seeds existing P0 account audit rows. New service-owned events arrive through the durable `profile-admin-audit-events` RabbitMQ queue and are deduplicated by `event_id`.
 
+Với PostgreSQL đã có dữ liệu, áp dụng [V20261129_01](src/main/resources/db/postgres/migrations/V20261129_01__subscription_email_deliveries.sql) trước khi khởi động tác vụ gửi lại email hết hạn gói. Migration tạo bảng và index nếu chưa có. Schema khởi tạo mới đã bao gồm cả hai.
+
 User search defaults to `page=0`, `size=10`, `role=TEACHER`, with optional `email` / `userId`. Invitation listing defaults to page 0 / size 10 and supports `status` / `email` filters. Responses normally use `ApiResponse<T>` with success code `1000` and payload field **`result`**; paginated application responses use `PageResponse<T>`, whose item list is `data`.
 
 Update-profile request fields are `firstName`, `lastName`, `gender`, and optional `avatarUrl`. The endpoint updates the local application row; reading the current profile also synchronizes selected values from JWT claims, so token-backed names/role/email can subsequently replace local values.
