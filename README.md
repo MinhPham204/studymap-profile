@@ -163,7 +163,7 @@ For container deployment, use `memap-postgres:5432`, `redis:6379`, and `http://k
 
 ### StudyMap stack
 
-From **StudyMap root**, with environment files and initial infrastructure setup prepared according to the [StudyMap README](https://github.com/MinhPham204/StudyMap#readme):
+From **StudyMap root**, with environment files and initial infrastructure setup prepared according to the [StudyMap README](https://github.com/MinhPham204/studymap-platform#readme):
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build profile-service
@@ -230,4 +230,4 @@ See [ErrorCode.java](src/main/java/com/techmap/profileservice/exception/ErrorCod
 
 The [notification workflow](.github/workflows/notify-studymap.yml) runs on pushes to `main` or manually. With `STUDYMAP_DISPATCH_TOKEN`, it sends `profile-service-main-updated` to StudyMap; without the secret it warns and skips sending.
 
-StudyMap's updater resolves Profile `main`, updates its gitlink on StudyMap's default branch, and supports scheduled checks every 15 minutes or manual runs. Publish the sender and updater/helper on their corresponding branches to activate them. [Profile main](https://github.com/MinhPham204/profile-service/tree/main) opens the branch directly; the StudyMap submodule entry opens the recorded commit.
+StudyMap's updater resolves Profile `main`, updates its gitlink on StudyMap's default branch, and supports scheduled checks every 15 minutes or manual runs. Publish the sender and updater/helper on their corresponding branches to activate them. [Profile main](https://github.com/MinhPham204/studymap-profile/tree/main) opens the branch directly; the StudyMap submodule entry opens the recorded commit.
